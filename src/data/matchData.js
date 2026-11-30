@@ -14,42 +14,58 @@ export const match = {
 
 export const highlightFilters = ['All', 'Wickets', 'Sixes', 'Fours', 'Key Moments'];
 
+// Demonstration footage: real, freely licensed club-cricket clips (Acabashi, Wikimedia
+// Commons, CC BY-SA 4.0), hosted with the app so they resolve under the Vite base path.
+const video = (file) => `${import.meta.env.BASE_URL}videos/${file}`;
+
 export const highlightClips = {
-  All: {
-    title: "Kohli's century celebration",
-    time: '00:00',
-    duration: '12:36',
-    count: 24,
-    progress: 12,
-  },
-  Wickets: {
-    title: 'Bumrah cleans up Smith',
-    time: '04:12',
-    duration: '02:18',
+  bowled: {
+    id: 'bowled',
+    title: 'Clean bowled — off stump uprooted',
     count: 9,
-    progress: 26,
+    webm: video('bowled.webm'),
+    mov: video('bowled.mov'),
+    page: 'https://commons.wikimedia.org/wiki/File:Aythorpe_Roding_CC_v_Terling_CC,_Essex,_England_Video_1_batsman_clean_bowled_out.webm',
   },
-  Sixes: {
-    title: "Kohli's lofted six over long-on",
-    time: '07:38',
-    duration: '01:42',
-    count: 7,
-    progress: 44,
-  },
-  Fours: {
-    title: 'Iyer threads the gap at cover',
-    time: '05:26',
-    duration: '01:55',
+  drives: {
+    id: 'drives',
+    title: 'Two crisp cover drives',
     count: 8,
-    progress: 33,
+    webm: video('cover-drives.webm'),
+    mov: video('cover-drives.mov'),
+    page: 'https://commons.wikimedia.org/wiki/File:Aythorpe_Roding_CC_v_Terling_CC,_Essex,_England_Video_2_batsman_hits_cover_drives.webm',
   },
-  'Key Moments': {
-    title: 'The 38th-over turning point',
-    time: '09:04',
-    duration: '03:10',
+  six: {
+    id: 'six',
+    title: 'Bowler hit for six over midwicket',
+    count: 7,
+    webm: video('six.webm'),
+    mov: video('six.mov'),
+    page: 'https://commons.wikimedia.org/wiki/File:Aythorpe_Roding_CC_v_Terling_CC,_Essex,_England_Video_4_bowler_hit_for_six.webm',
+  },
+  beamer: {
+    id: 'beamer',
+    title: 'Full-toss beamer clipped to the leg side',
     count: 5,
-    progress: 58,
+    webm: video('beamer.webm'),
+    mov: video('beamer.mov'),
+    page: 'https://commons.wikimedia.org/wiki/File:Aythorpe_Roding_CC_v_Terling_CC,_Essex,_England_Video_6_full_toss_beamer_hit_to_on_side_for_run.webm',
   },
+};
+
+// "All" plays the clips as a reel; each other filter starts its matching clip.
+export const highlightPlaylists = {
+  All: ['bowled', 'drives', 'six', 'beamer'],
+  Wickets: ['bowled'],
+  Sixes: ['six'],
+  Fours: ['drives'],
+  'Key Moments': ['beamer'],
+};
+
+export const highlightCredit = {
+  author: 'Acabashi',
+  license: 'CC BY-SA 4.0',
+  licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
 };
 
 export const matchSummary = [
