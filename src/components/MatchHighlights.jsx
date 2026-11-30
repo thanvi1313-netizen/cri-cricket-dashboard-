@@ -27,7 +27,10 @@ export default function MatchHighlights() {
       </div>
 
       <div className="video">
-        <img src="/images/highlights-hero.jpg" alt="Cricket batter celebrating a century in front of a stadium crowd" />
+        <img
+          src={`${import.meta.env.BASE_URL}images/highlights-hero.jpg`}
+          alt="Cricket batter celebrating a century in front of a stadium crowd"
+        />
         <div className="video-shade" aria-hidden="true" />
 
         <button type="button" className="fullscreen-btn" aria-label="Full screen">

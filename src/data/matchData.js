@@ -1,3 +1,6 @@
+// Public assets must respect Vite's base path so they resolve under /cri-cricket-dashboard-/ on GitHub Pages.
+const asset = (file) => `${import.meta.env.BASE_URL}images/${file}`;
+
 export const match = {
   id: 'ind-aus-odi-3',
   teamA: { code: 'IND', name: 'India', flag: 'india', score: '352/6', overs: '50.0' },
@@ -59,7 +62,7 @@ export const topPerformers = [
   {
     id: 'virat',
     name: 'Virat Kohli',
-    image: '/images/player-kohli.jpg',
+    image: asset('player-kohli.jpg'),
     primary: '128',
     secondary: '(119)',
     detail: 'SR 107.6',
@@ -67,7 +70,7 @@ export const topPerformers = [
   {
     id: 'shreyas',
     name: 'Shreyas Iyer',
-    image: '/images/player-shreyas.jpg',
+    image: asset('player-shreyas.jpg'),
     primary: '72',
     secondary: '(62)',
     detail: 'SR 116.1',
@@ -75,7 +78,7 @@ export const topPerformers = [
   {
     id: 'bumrah',
     name: 'J. Bumrah',
-    image: '/images/player-bumrah.jpg',
+    image: asset('player-bumrah.jpg'),
     primary: '3/42',
     secondary: '(10.0)',
     detail: 'Econ 4.2',
