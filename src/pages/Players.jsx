@@ -37,7 +37,7 @@ const sortPlayers = (players, sortId) => {
   });
 };
 
-export default function Players({ match, onNavigate }) {
+export default function Players({ match, onNavigate, focusPlayer, onFocusConsumed }) {
   const [search, setSearch] = useState('');
   const [team, setTeam] = useState('all');
   const [role, setRole] = useState('all');
@@ -58,6 +58,15 @@ export default function Players({ match, onNavigate }) {
     setSort('runs');
     setSelected(null);
   }, [match.id]);
+
+  // A player chosen from global search opens their details modal in the matching fixture.
+  // The request is consumed immediately so revisiting the page does not reopen the modal.
+  useEffect(() => {
+    if (!focusPlayer || focusPlayer.matchId !== match.id) return;
+    const player = match.playerStats.find((item) => item.name === focusPlayer.playerName);
+    if (player) setSelected(player);
+    onFocusConsumed?.();
+  }, [focusPlayer, match, onFocusConsumed]);
 
   const visiblePlayers = useMemo(() => {
     const term = search.trim().toLowerCase();

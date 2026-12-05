@@ -53,7 +53,7 @@ const printReport = () => {
   window.setTimeout(cleanup, 5000);
 };
 
-export default function Reports({ match, onNavigate }) {
+export default function Reports({ match, onNavigate, onNotify }) {
   const [type, setType] = useState('complete');
   const [generation, setGeneration] = useState(0);
   const [saved, setSaved] = useState(() => loadSavedReports());
@@ -91,6 +91,13 @@ export default function Reports({ match, onNavigate }) {
     setViewing(null);
     setGeneration((value) => value + 1);
     setNotice(`Report generated for ${match.teamA.code} vs ${match.teamB.code}.`);
+    onNotify?.({
+      kind: 'report',
+      title: 'Report generated',
+      description: `${REPORT_TYPES.find((item) => item.id === type)?.label ?? 'Report'} for ${
+        match.teamA.code
+      } vs ${match.teamB.code} is ready in the preview.`,
+    });
     scrollToPreview();
   };
 
@@ -98,8 +105,14 @@ export default function Reports({ match, onNavigate }) {
     setPdfBusy(true);
     setNotice('');
     try {
+      const filename = reportFilename(activeReport, 'pdf');
       await downloadReportPdf(activeReport);
-      setNotice(`PDF downloaded as ${reportFilename(activeReport, 'pdf')}.`);
+      setNotice(`PDF downloaded as ${filename}.`);
+      onNotify?.({
+        kind: 'pdf',
+        title: 'PDF downloaded',
+        description: `${filename} · ${activeReport.title}`,
+      });
     } catch {
       setNotice('The PDF could not be generated in this browser. Please try again.');
     } finally {
@@ -112,6 +125,11 @@ export default function Reports({ match, onNavigate }) {
       const filename = reportFilename(activeReport, 'csv');
       downloadFile(filename, reportToCsv(activeReport), 'text/csv;charset=utf-8');
       setNotice(`CSV exported as ${filename}.`);
+      onNotify?.({
+        kind: 'csv',
+        title: 'CSV exported',
+        description: `${filename} · ${activeReport.title}`,
+      });
     } catch {
       setNotice('The CSV could not be exported in this browser. Please try again.');
     }
@@ -125,6 +143,11 @@ export default function Reports({ match, onNavigate }) {
     }
     setSaved(next);
     setNotice('Report saved in this browser. It stays available after a refresh.');
+    onNotify?.({
+      kind: 'save',
+      title: 'Report saved',
+      description: `“${activeReport.title}” is stored in this browser and stays available after a refresh.`,
+    });
   };
 
   const openSaved = (entry) => {
