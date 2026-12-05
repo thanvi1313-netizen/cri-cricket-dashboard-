@@ -3,6 +3,7 @@ import Sidebar from './components/Sidebar';
 import Topbar from './components/Topbar';
 import Dashboard from './pages/Dashboard';
 import Matches from './pages/Matches';
+import UploadMatch from './pages/UploadMatch';
 import Analysis from './pages/Analysis';
 import Players from './pages/Players';
 import Compare from './pages/Compare';
@@ -22,6 +23,7 @@ import {
 const pages = {
   dashboard: { title: 'Dashboard', Component: Dashboard },
   matches: { title: 'Matches', Component: Matches },
+  upload: { title: 'Upload Match', Component: UploadMatch },
   analysis: { title: 'Analysis', Component: Analysis },
   players: { title: 'Players', Component: Players },
   compare: { title: 'Compare', Component: Compare },

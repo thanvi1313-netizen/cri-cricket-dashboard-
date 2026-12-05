@@ -7,6 +7,7 @@ import {
   LayoutGrid,
   Scale,
   Settings,
+  Upload,
   User,
   X,
 } from 'lucide-react';
@@ -15,6 +16,7 @@ import Brand from './Brand';
 const overviewLinks = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
   { id: 'matches', label: 'Matches', icon: CalendarDays },
+  { id: 'upload', label: 'Upload Match', icon: Upload },
   { id: 'analysis', label: 'Analysis', icon: BarChart3 },
   { id: 'players', label: 'Players', icon: User },
   { id: 'compare', label: 'Compare', icon: Scale },
