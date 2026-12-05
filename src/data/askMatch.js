@@ -1,6 +1,8 @@
 // Rule-based demonstration helper: every answer is derived from the bundled sample dataset
 // for the selected match. There is no AI model, backend or cricket API behind it.
 
+import { formatEcon, formatSr } from './playerStats';
+
 const containsAny = (text, phrases) => phrases.some((phrase) => text.includes(phrase));
 
 export function answerQuestion(match, rawQuestion) {
@@ -27,10 +29,10 @@ export function answerQuestion(match, rawQuestion) {
 
   if (askedPlayer) {
     const line = `${askedPlayer.name} (${askedPlayer.team}, ${askedPlayer.role})`;
-    if (askedPlayer.wickets > 0) {
-      return `${line} took ${askedPlayer.wickets} wicket${askedPlayer.wickets > 1 ? 's' : ''} at an economy of ${askedPlayer.econ}, with ${askedPlayer.runs} run${askedPlayer.runs === 1 ? '' : 's'} off ${askedPlayer.balls} ball${askedPlayer.balls === 1 ? '' : 's'} with the bat.`;
+    if (askedPlayer.econ != null && askedPlayer.wickets > 0) {
+      return `${line} took ${askedPlayer.wickets} wicket${askedPlayer.wickets > 1 ? 's' : ''} at an economy of ${formatEcon(askedPlayer.econ)}, with ${askedPlayer.runs} run${askedPlayer.runs === 1 ? '' : 's'} off ${askedPlayer.balls} ball${askedPlayer.balls === 1 ? '' : 's'} with the bat.`;
     }
-    return `${line} scored ${askedPlayer.runs} off ${askedPlayer.balls} balls at a strike rate of ${askedPlayer.sr} in this match.`;
+    return `${line} scored ${askedPlayer.runs} off ${askedPlayer.balls} balls at a strike rate of ${formatSr(askedPlayer.sr)} in this match.`;
   }
 
   if (containsAny(question, ['won', 'winner', 'result', 'who came out', 'final score'])) {
@@ -48,7 +50,7 @@ export function answerQuestion(match, rawQuestion) {
 
   if (containsAny(question, ['bowler', 'bowling', 'wicket', 'best with the ball', 'economy'])) {
     const bestFigures = match.playerStats.find((player) => player.name === bestBowler.name);
-    return `${bestBowler.name} was the best bowler with ${bestBowler.detail}.${bestFigures ? ` Their economy was ${bestFigures.econ}.` : ''}`;
+    return `${bestBowler.name} was the best bowler with ${bestBowler.detail}.${bestFigures?.econ != null ? ` Their economy was ${formatEcon(bestFigures.econ)}.` : ''}`;
   }
 
   if (containsAny(question, ['turning point', 'momentum', 'swing', 'shift', 'key moment', 'turned'])) {
