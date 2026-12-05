@@ -432,30 +432,6 @@ export const highlightCredit = {
   licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/',
 };
 
-export const reports = [
-  {
-    id: 'match-report',
-    title: 'India vs Australia — Match Report',
-    meta: 'ODI · Match 3 · Nov 26, 2026',
-    summary: 'Full scorecard, momentum shifts and a ball-by-ball win probability breakdown.',
-    tag: 'Match',
-  },
-  {
-    id: 'series-review',
-    title: 'Border-Gavaskar Series Review',
-    meta: '3 Matches · Nov 2026',
-    summary: 'Series aggregates, phase-wise scoring rates and the players who shaped the outcome.',
-    tag: 'Series',
-  },
-  {
-    id: 'player-spotlight',
-    title: 'Player Spotlight — Virat Kohli',
-    meta: 'Performance Report · Nov 2026',
-    summary: 'Shot distribution, strike rotation and control percentage across the series.',
-    tag: 'Player',
-  },
-];
-
 export const faqs = [
   {
     q: 'How is the win probability calculated?',
