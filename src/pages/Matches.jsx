@@ -2,17 +2,22 @@ import { ArrowUpRight, CalendarDays, MapPin, Trophy } from 'lucide-react';
 import { recentMatches } from '../data/matchData';
 import Card from '../components/Card';
 
-export default function Matches({ onNavigate }) {
+export default function Matches({ onNavigate, activeMatchId }) {
   return (
     <div className="page-stack">
       <div className="section-intro">
         <h2>Recent matches</h2>
-        <p>Sample fixtures from the current international window.</p>
+        <p>Sample fixtures from the current international window. Every card opens its own analysis.</p>
       </div>
 
       <div className="matches-grid">
         {recentMatches.map((item) => (
-          <Card key={item.id} className={`match-card${item.featured ? ' featured' : ''}`}>
+          <Card
+            key={item.id}
+            className={`match-card${item.featured ? ' featured' : ''}${
+              item.id === activeMatchId ? ' is-active' : ''
+            }`}
+          >
             <div className="match-card-head">
               <span className="match-format">{item.format}</span>
               <span className="result-chip">
@@ -44,7 +49,11 @@ export default function Matches({ onNavigate }) {
               </span>
             </div>
 
-            <button type="button" className="ghost-btn" onClick={() => onNavigate('analysis')}>
+            <button
+              type="button"
+              className="ghost-btn"
+              onClick={() => onNavigate('analysis', item.id)}
+            >
               View analysis
               <ArrowUpRight size={15} aria-hidden="true" />
             </button>

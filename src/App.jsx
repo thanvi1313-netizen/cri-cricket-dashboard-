@@ -9,6 +9,7 @@ import Compare from './pages/Compare';
 import Reports from './pages/Reports';
 import Settings from './pages/Settings';
 import Help from './pages/Help';
+import { getMatch, matches } from './data/matchData';
 
 const pages = {
   dashboard: { title: 'Dashboard', Component: Dashboard },
@@ -23,12 +24,15 @@ const pages = {
 
 export default function App() {
   const [active, setActive] = useState('dashboard');
+  const [activeMatchId, setActiveMatchId] = useState(matches[0].id);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const current = pages[active] ?? pages.dashboard;
   const Page = current.Component;
+  const selectedMatch = getMatch(activeMatchId);
 
-  const navigate = (id) => {
+  const navigate = (id, matchId) => {
+    if (matchId) setActiveMatchId(getMatch(matchId).id);
     setActive(pages[id] ? id : 'dashboard');
     setMenuOpen(false);
   };
@@ -45,7 +49,7 @@ export default function App() {
       <div className="main">
         <Topbar title={current.title} onOpenMenu={() => setMenuOpen(true)} />
         <main className="page">
-          <Page onNavigate={navigate} />
+          <Page onNavigate={navigate} match={selectedMatch} activeMatchId={selectedMatch.id} />
         </main>
       </div>
     </div>

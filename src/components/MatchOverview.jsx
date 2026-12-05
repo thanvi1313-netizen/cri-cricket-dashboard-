@@ -1,8 +1,7 @@
 import { Trophy } from 'lucide-react';
-import { match } from '../data/matchData';
 import { TeamFlag } from './Flag';
 
-export default function MatchOverview() {
+export default function MatchOverview({ match }) {
   return (
     <section className="card match-overview">
       <div className="mo-title">
@@ -12,6 +11,7 @@ export default function MatchOverview() {
         <p>
           {match.format} • {match.matchNumber} • {match.venue}
         </p>
+        <span className="sample-chip">Sample data</span>
       </div>
 
       <div className="mo-divider" />

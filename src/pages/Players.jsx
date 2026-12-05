@@ -1,15 +1,16 @@
 import { Users } from 'lucide-react';
 import TopPerformers from '../components/TopPerformers';
 import Card, { CardHeader } from '../components/Card';
-import { playerStats } from '../data/matchData';
 
-export default function Players() {
+export default function Players({ match }) {
   return (
     <div className="page-stack">
-      <TopPerformers />
+      <TopPerformers match={match} />
 
       <Card className="table-card">
-        <CardHeader icon={Users} title="Player Stats" />
+        <CardHeader icon={Users} title="Player Stats">
+          <span className="sample-chip">Sample data</span>
+        </CardHeader>
         <div className="table-wrap">
           <table className="stats-table">
             <thead>
@@ -23,7 +24,7 @@ export default function Players() {
               </tr>
             </thead>
             <tbody>
-              {playerStats.map((player) => (
+              {match.playerStats.map((player) => (
                 <tr key={`${player.name}-${player.team}`}>
                   <td>
                     {player.name}

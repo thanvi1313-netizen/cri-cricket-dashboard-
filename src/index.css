@@ -993,12 +993,18 @@ p {
   display: inline-block;
 }
 
-.legend-dot.ind {
+.legend-dot--a {
   background: #1f8a3c;
 }
 
-.legend-dot.aus {
+.legend-dot--b {
   background: #c2c8c3;
+}
+
+.legend-pct {
+  color: #8b948d;
+  font-weight: 500;
+  margin-left: -2px;
 }
 
 .card--probability {
@@ -1006,11 +1012,14 @@ p {
   flex-direction: column;
 }
 
+/* A flex-basis of 0 on this wrapper collapsed ResponsiveContainer's percentage height to
+   0 on the Analysis page, which left the chart blank. Use a definite height instead. */
 .chart-wrap {
-  flex: 1;
+  position: relative;
+  flex: 0 0 auto;
   width: 100%;
-  height: 204px;
-  min-height: 188px;
+  height: 220px;
+  min-height: 200px;
 }
 
 .chart-wrap .recharts-surface {
@@ -1420,6 +1429,259 @@ p {
   color: #2fa84f;
 }
 
+/* Analysis page ---------- */
+
+.analysis-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.match-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #6f7973;
+}
+
+.match-select select {
+  height: 40px;
+  max-width: 100%;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #d8e6d4;
+  background: #ffffff;
+  color: #1a221e;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+}
+
+.match-select select:focus-visible {
+  outline: 2px solid #2fa84f;
+  outline-offset: 2px;
+}
+
+.scorebar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.scorebar-team {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.scorebar-team strong {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.scorebar-overs {
+  font-size: 12px;
+  color: #6f7973;
+}
+
+.scorebar-result {
+  margin: 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1b7a34;
+  background: #eef9eb;
+  border: 1px solid #d9efd3;
+  padding: 6px 12px;
+  border-radius: 999px;
+  order: 2;
+}
+
+.scorebar-team--right {
+  order: 3;
+}
+
+.scorebar-team:first-child {
+  order: 1;
+}
+
+.sample-note {
+  margin-top: -6px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #7b857f;
+}
+
+.sample-chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  margin-top: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid #e0e6e0;
+  background: #f6f8f6;
+  color: #6d776f;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+.card-head .sample-chip {
+  margin-top: 0;
+}
+
+.match-card.is-active {
+  border-color: #b6dda9;
+  box-shadow: 0 0 0 3px #f0faed;
+}
+
+.performer-avatar--initials {
+  display: inline-grid;
+  place-items: center;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #2c6b3a;
+  background: linear-gradient(145deg, #eaf8e5, #dcefd6);
+  border: 1px solid #cfe6c7;
+}
+
+/* Ask a question ---------- */
+
+.ai-ask {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #eef2ee;
+}
+
+.ai-ask-form {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ai-ask-form input {
+  flex: 1 1 240px;
+  min-width: 0;
+  height: 42px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1px solid #dde7db;
+  background: #ffffff;
+  font-size: 13px;
+  color: #1a221e;
+}
+
+.ai-ask-form input:focus-visible {
+  outline: 2px solid #2fa84f;
+  outline-offset: 1px;
+}
+
+.ai-ask-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 42px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1px solid #1e7c33;
+  background: #1e7c33;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ai-ask-btn:hover:not(:disabled) {
+  background: #176a2b;
+}
+
+.ai-ask-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ai-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.ai-chip {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid #dbe7d8;
+  background: #fbfefb;
+  color: #2c6238;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.ai-chip:hover {
+  background: #f0faed;
+  border-color: #bfe0b6;
+}
+
+.ai-answer {
+  margin-top: 14px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: #f7fbf6;
+  border: 1px solid #dcefd6;
+}
+
+.ai-answer-tag {
+  display: inline-flex;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #e3f5de;
+  color: #1c7a33;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ai-answer-question {
+  margin-top: 9px;
+  font-size: 12px;
+  color: #6f7973;
+}
+
+.ai-answer-text {
+  margin-top: 5px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #242e28;
+}
+
+.ai-demo-note {
+  margin-top: 11px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #8a938d;
+}
+
 /* Players table */
 
 .table-card {
@@ -1519,11 +1781,11 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
-.compare-val--ind {
+.compare-val--a {
   color: #1b7a34;
 }
 
-.compare-val--aus {
+.compare-val--b {
   text-align: right;
   color: #4a554e;
 }
@@ -2052,7 +2314,7 @@ p {
   }
 
   .chart-wrap {
-    height: 230px;
+    height: 240px;
   }
 
   .compare-grid {
@@ -2168,6 +2430,27 @@ p {
 
   .match-team strong {
     font-size: 15px;
+  }
+
+  .scorebar {
+    justify-content: space-between;
+    row-gap: 10px;
+  }
+
+  .scorebar-team {
+    order: 1;
+    gap: 7px;
+  }
+
+  .scorebar-team--right {
+    order: 2;
+  }
+
+  .scorebar-result {
+    order: 3;
+    flex: 1 1 100%;
+    margin: 0;
+    justify-content: center;
   }
 }
 

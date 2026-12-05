@@ -6,25 +6,25 @@ import TopPerformers from '../components/TopPerformers';
 import TeamComparison from '../components/TeamComparison';
 import AiAnalysis from '../components/AiAnalysis';
 
-export default function Dashboard() {
+export default function Dashboard({ match }) {
   return (
     <div className="dashboard">
-      <MatchOverview />
+      <MatchOverview match={match} />
 
       <div className="dash-row">
         <MatchHighlights />
         <div className="dash-stack">
-          <MatchSummary />
-          <WinProbability />
+          <MatchSummary match={match} />
+          <WinProbability match={match} />
         </div>
       </div>
 
       <div className="dash-row">
-        <TopPerformers />
-        <TeamComparison />
+        <TopPerformers match={match} />
+        <TeamComparison match={match} />
       </div>
 
-      <AiAnalysis />
+      <AiAnalysis match={match} />
     </div>
   );
 }

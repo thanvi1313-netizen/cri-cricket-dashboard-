@@ -1,5 +1,4 @@
 import { FileText, Target, Trophy, Zap } from 'lucide-react';
-import { matchSummary } from '../data/matchData';
 import Card, { CardHeader } from './Card';
 
 const icons = {
@@ -8,12 +7,12 @@ const icons = {
   zap: Zap,
 };
 
-export default function MatchSummary() {
+export default function MatchSummary({ match }) {
   return (
     <Card className="card--summary">
       <CardHeader icon={FileText} title="Match Summary" />
       <div className="summary-list">
-        {matchSummary.map((row) => {
+        {match.summary.map((row) => {
           const Icon = icons[row.icon] ?? Trophy;
           return (
             <div className="summary-row" key={row.id}>

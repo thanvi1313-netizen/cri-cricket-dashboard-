@@ -11,10 +11,9 @@ import {
   YAxis,
 } from 'recharts';
 import { BarChart3 } from 'lucide-react';
-import { turningPoint, winProbability } from '../data/matchData';
 import Card, { CardHeader } from './Card';
 
-function TurningPointLabel({ viewBox }) {
+function TurningPointLabel({ viewBox, turningPoint }) {
   if (!viewBox) return null;
   const cx = viewBox.x + viewBox.width / 2;
   const cy = viewBox.y + viewBox.height / 2;
@@ -30,31 +29,43 @@ function TurningPointLabel({ viewBox }) {
         {turningPoint.score}
       </text>
       <text x={cx} y={cy - 33} textAnchor="middle" fontSize="10.5" fill="#5f6a63">
-        ({turningPoint.overs} ov)
+        {turningPoint.overs} ov · {turningPoint.probability}%
       </text>
     </g>
   );
 }
 
-export default function WinProbability({ className = '' }) {
+export default function WinProbability({ match, className = '' }) {
+  const { teamA, teamB, winProbability, turningPoint, totalOvers } = match;
+  const finalPoint = winProbability[winProbability.length - 1];
+  const ticks = totalOvers <= 20 ? [0, 5, 10, 15, 20] : [0, 10, 20, 30, 40, 50];
+  const gradientId = `win-gradient-${match.id}`;
+  const turningColor = turningPoint.team === 'A' ? '#1f8a3c' : '#8b948d';
+
   return (
     <Card className={`card--probability ${className}`.trim()}>
       <CardHeader icon={BarChart3} title="Win Probability">
         <div className="legend">
           <span>
-            <i className="legend-dot ind" /> IND
+            <i className="legend-dot legend-dot--a" /> {teamA.code}
+            <span className="legend-pct">{finalPoint.a}%</span>
           </span>
           <span>
-            <i className="legend-dot aus" /> AUS
+            <i className="legend-dot legend-dot--b" /> {teamB.code}
+            <span className="legend-pct">{finalPoint.b}%</span>
           </span>
         </div>
       </CardHeader>
 
+      {/* Fixed-height wrapper so ResponsiveContainer always has a definite box to measure. */}
       <div className="chart-wrap">
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={winProbability} margin={{ top: 32, right: 12, left: -12, bottom: 0 }}>
+        <ResponsiveContainer key={match.id} width="100%" height="100%">
+          <ComposedChart
+            data={winProbability}
+            margin={{ top: 32, right: 12, left: -12, bottom: 0 }}
+          >
             <defs>
-              <linearGradient id="winGradient" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#2fa84f" stopOpacity={0.24} />
                 <stop offset="100%" stopColor="#2fa84f" stopOpacity={0.02} />
               </linearGradient>
@@ -63,8 +74,9 @@ export default function WinProbability({ className = '' }) {
             <XAxis
               dataKey="over"
               type="number"
-              domain={[0, 50]}
-              ticks={[0, 10, 20, 30, 40, 50]}
+              domain={[0, totalOvers]}
+              ticks={ticks}
+              allowDecimals={false}
               axisLine={false}
               tickLine={false}
               tickMargin={8}
@@ -90,24 +102,28 @@ export default function WinProbability({ className = '' }) {
                 padding: '8px 10px',
               }}
               labelFormatter={(value) => `Over ${value}`}
-              formatter={(value, name) => [`${value}%`, name === 'ind' ? 'IND' : 'AUS']}
+              formatter={(value, name) => [`${value}%`, name]}
             />
             <Area
               type="monotone"
-              dataKey="ind"
+              dataKey="a"
+              name={teamA.code}
               stroke="#1f8a3c"
               strokeWidth={2.5}
-              fill="url(#winGradient)"
+              fill={`url(#${gradientId})`}
               dot={false}
               activeDot={{ r: 4, fill: '#1f8a3c', stroke: '#ffffff', strokeWidth: 2 }}
+              isAnimationActive={false}
             />
             <Line
               type="monotone"
-              dataKey="aus"
+              dataKey="b"
+              name={teamB.code}
               stroke="#b8bfb9"
               strokeWidth={2.5}
               dot={false}
               activeDot={{ r: 4, fill: '#8b948d', stroke: '#ffffff', strokeWidth: 2 }}
+              isAnimationActive={false}
             />
             <ReferenceLine
               x={turningPoint.over}
@@ -119,10 +135,10 @@ export default function WinProbability({ className = '' }) {
               x={turningPoint.over}
               y={turningPoint.probability}
               r={5}
-              fill="#1f8a3c"
+              fill={turningColor}
               stroke="#ffffff"
               strokeWidth={2}
-              label={<TurningPointLabel />}
+              label={<TurningPointLabel turningPoint={turningPoint} />}
             />
           </ComposedChart>
         </ResponsiveContainer>
