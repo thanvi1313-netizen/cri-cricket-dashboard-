@@ -5533,3 +5533,176 @@ p {
     padding: 12px 13px;
   }
 }
+
+/* Backend-driven results */
+
+.upload-status-chip--uploading {
+  background: #eef8ff;
+  border-color: #d3e8f6;
+  color: #1f6591;
+}
+
+.upload-status-chip--empty {
+  background: #f5f6f1;
+  border-color: #e5e8dd;
+  color: #6d7565;
+}
+
+.upload-status--neutral {
+  background: #f7f8f4;
+  border: 1px solid #e5e9df;
+  color: #5d6759;
+}
+
+.upload-generate-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.upload-progress-note {
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: #83907f;
+}
+
+.upload-analyzed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: 11px;
+  color: #6f7c72;
+}
+
+.upload-analyzed svg {
+  flex: 0 0 auto;
+  color: #4c8459;
+}
+
+.upload-timestamp {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: #24512e;
+}
+
+.upload-signals {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.upload-signals > span {
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: #f2f8ef;
+  border: 1px solid #e6efe2;
+  color: #4f6555;
+  font-size: 9.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.upload-clip-list li.upload-clip-item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 11px;
+}
+
+.upload-clip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.upload-clip-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #26332b;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.upload-clip-time {
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: #7d8a80;
+}
+
+.upload-clip-player,
+.upload-combined-player {
+  display: block;
+  width: 100%;
+  border-radius: 9px;
+  background: #0c1410;
+}
+
+.upload-clip-player {
+  max-height: 180px;
+}
+
+.upload-combined-player {
+  max-height: 260px;
+  margin-top: 4px;
+}
+
+.upload-combined-meta {
+  display: block;
+  margin-top: 7px;
+  font-size: 10.5px;
+  color: #7d8a80;
+}
+
+.upload-notes-card {
+  margin-top: 0;
+}
+
+.upload-notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.upload-notes li {
+  position: relative;
+  padding-left: 15px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: #66736a;
+}
+
+.upload-notes li::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 7px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #8bbd96;
+}
+
+@media (max-width: 760px) {
+  .upload-generate-actions {
+    width: 100%;
+  }
+
+  .upload-generate-actions .upload-generate-btn {
+    flex: 1 1 auto;
+  }
+
+  .upload-clip-head {
+    align-items: flex-start;
+  }
+
+  .upload-signals > span {
+    font-size: 9px;
+  }
+}

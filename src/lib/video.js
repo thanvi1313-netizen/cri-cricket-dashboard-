@@ -1,11 +1,12 @@
-// Local video helpers for the Upload Match page. Everything here runs in the browser:
-// nothing is uploaded, and the recorded file never leaves the user's machine in this phase.
+// Local video helpers for the Upload Match page. Validation runs in the browser so a
+// bad file is rejected before it is sent to the local analysis service.
 
 export const MAX_VIDEO_BYTES = 2 * 1024 * 1024 * 1024; // 2 GB
-export const ACCEPTED_VIDEO_MIME_TYPES = ['video/mp4'];
-export const ACCEPTED_VIDEO_EXTENSIONS = ['.mp4'];
-export const VIDEO_ACCEPT_ATTRIBUTE = 'video/mp4,.mp4';
+export const ACCEPTED_VIDEO_MIME_TYPES = ['video/mp4', 'video/quicktime', 'video/webm'];
+export const ACCEPTED_VIDEO_EXTENSIONS = ['.mp4', '.mov', '.webm'];
+export const VIDEO_ACCEPT_ATTRIBUTE = 'video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm';
 export const VIDEO_MAX_LABEL = '2 GB';
+export const VIDEO_FORMATS_LABEL = 'MP4, MOV or WebM';
 
 export function formatFileSize(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -52,22 +53,27 @@ export function formatTimestamp(seconds) {
   return hours > 0 ? `${hours}:${short}` : short;
 }
 
-const hasMp4Extension = (name) => /\.mp4$/i.test(String(name ?? ''));
+const extensionOf = (name) => {
+  const match = /\.[a-z0-9]+$/i.exec(String(name ?? ''));
+  return match ? match[0].toLowerCase() : '';
+};
 
 export function validateVideoFile(file) {
   if (!file) {
-    return { ok: false, message: 'Choose an MP4 recording of the match to continue.' };
+    return { ok: false, message: `Choose an ${VIDEO_FORMATS_LABEL} recording of the match to continue.` };
   }
 
   const mime = String(file.type ?? '').toLowerCase();
   const typeSupported = ACCEPTED_VIDEO_MIME_TYPES.includes(mime);
+  const extension = extensionOf(file.name);
+  const extensionSupported = ACCEPTED_VIDEO_EXTENSIONS.includes(extension);
 
-  // Some browsers report an empty or generic MIME type for local video files, so the
-  // extension is accepted as a fallback — but never for a different video container.
-  if (!typeSupported && !hasMp4Extension(file.name)) {
+  // Some browsers report an empty or generic MIME type for local video files, so a
+  // supported extension is accepted as a fallback — but never for another container.
+  if (!typeSupported && !extensionSupported) {
     return {
       ok: false,
-      message: `“${file.name}” is not an MP4 video. This phase supports MP4 files only — convert the recording to .mp4 and try again.`,
+      message: `“${file.name}” is not a supported video. Use an MP4, MOV or WebM recording.`,
     };
   }
 
@@ -80,7 +86,7 @@ export function validateVideoFile(file) {
       ok: false,
       message: `That file is ${formatFileSize(
         file.size,
-      )}. The upload limit in this phase is ${formatFileSize(MAX_VIDEO_BYTES)}.`,
+      )}. The upload limit is ${formatFileSize(MAX_VIDEO_BYTES)}.`,
     };
   }
 

@@ -2,3 +2,12 @@ node_modules
 dist
 .DS_Store
 *.local
+
+# Python backend
+__pycache__/
+*.py[cod]
+backend/.venv/
+backend/venv/
+backend/data/
+backend/.env
+.pytest_cache/

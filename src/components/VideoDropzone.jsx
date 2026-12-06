@@ -1,6 +1,12 @@
 import { useRef, useState } from 'react';
 import { AlertTriangle, Clock, Film, HardDrive, RefreshCw, Trash2, Upload } from 'lucide-react';
-import { VIDEO_ACCEPT_ATTRIBUTE, VIDEO_MAX_LABEL, formatDuration, formatFileSize } from '../lib/video';
+import {
+  VIDEO_ACCEPT_ATTRIBUTE,
+  VIDEO_FORMATS_LABEL,
+  VIDEO_MAX_LABEL,
+  formatDuration,
+  formatFileSize,
+} from '../lib/video';
 
 function DurationValue({ video }) {
   if (video.durationStatus === 'loading') return 'Reading video…';
@@ -8,12 +14,15 @@ function DurationValue({ video }) {
   return formatDuration(video.duration) ?? 'Unavailable';
 }
 
-export default function VideoDropzone({ video, error, onSelect, onRemove, onDuration }) {
+export default function VideoDropzone({ video, error, disabled, onSelect, onRemove, onDuration }) {
   const inputRef = useRef(null);
   const dragDepth = useRef(0);
   const [dragging, setDragging] = useState(false);
 
-  const openPicker = () => inputRef.current?.click();
+  const openPicker = () => {
+    if (disabled) return;
+    inputRef.current?.click();
+  };
 
   const handleInput = (event) => {
     const file = event.target.files?.[0];
@@ -26,17 +35,19 @@ export default function VideoDropzone({ video, error, onSelect, onRemove, onDura
     event.preventDefault();
     dragDepth.current = 0;
     setDragging(false);
+    if (disabled) return;
     const file = event.dataTransfer?.files?.[0];
     if (file) onSelect(file);
   };
 
   return (
     <div
-      className={`upload-drop${dragging ? ' dragging' : ''}${error ? ' has-error' : ''}${
+      className={`upload-drop${dragging && !disabled ? ' dragging' : ''}${error ? ' has-error' : ''}${
         video ? ' has-video' : ''
       }`}
       onDragEnter={(event) => {
         event.preventDefault();
+        if (disabled) return;
         dragDepth.current += 1;
         setDragging(true);
       }}
@@ -58,6 +69,7 @@ export default function VideoDropzone({ video, error, onSelect, onRemove, onDura
         className="sr-only"
         tabIndex={-1}
         aria-hidden="true"
+        disabled={disabled}
         onChange={handleInput}
       />
 
@@ -73,7 +85,7 @@ export default function VideoDropzone({ video, error, onSelect, onRemove, onDura
             onLoadedMetadata={(event) => onDuration(event.currentTarget.duration)}
             onError={() => onDuration(null)}
           >
-            Your browser cannot play this MP4 inline.
+            Your browser cannot play this recording inline.
           </video>
 
           <div className="upload-file">
@@ -102,31 +114,51 @@ export default function VideoDropzone({ video, error, onSelect, onRemove, onDura
             </div>
             <div>
               <dt>Format</dt>
-              <dd>{video.file.type || 'MP4 video'}</dd>
+              <dd>{video.file.type || video.file.name.split('.').pop()?.toUpperCase() || 'Video'}</dd>
             </div>
           </dl>
 
           <div className="upload-drop-actions">
-            <button type="button" className="upload-btn upload-btn--ghost" onClick={openPicker}>
+            <button
+              type="button"
+              className="upload-btn upload-btn--ghost"
+              onClick={openPicker}
+              disabled={disabled}
+            >
               <RefreshCw size={14} aria-hidden="true" />
               Replace video
             </button>
-            <button type="button" className="upload-btn upload-btn--danger" onClick={onRemove}>
+            <button
+              type="button"
+              className="upload-btn upload-btn--danger"
+              onClick={onRemove}
+              disabled={disabled}
+            >
               <Trash2 size={14} aria-hidden="true" />
               Remove video
             </button>
           </div>
+          {disabled && (
+            <span className="upload-field-hint">
+              The recording is being processed. Cancel the job before changing it.
+            </span>
+          )}
         </div>
       ) : (
         <div className="upload-drop-empty">
           <span className="upload-drop-icon" aria-hidden="true">
             <Upload size={22} />
           </span>
-          <strong>Drag & drop your match recording</strong>
+          <strong>Drag &amp; drop your match recording</strong>
           <span className="upload-hint">
-            MP4 video only · preview stays on this device · up to {VIDEO_MAX_LABEL}
+            {VIDEO_FORMATS_LABEL} · up to {VIDEO_MAX_LABEL} · preview stays on this device
           </span>
-          <button type="button" className="upload-btn upload-btn--primary" onClick={openPicker}>
+          <button
+            type="button"
+            className="upload-btn upload-btn--primary"
+            onClick={openPicker}
+            disabled={disabled}
+          >
             <Upload size={14} aria-hidden="true" />
             Browse files
           </button>

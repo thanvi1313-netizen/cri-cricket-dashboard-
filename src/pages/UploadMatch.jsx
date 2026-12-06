@@ -19,13 +19,22 @@ import {
 import Card, { CardHeader } from '../components/Card';
 import VideoDropzone from '../components/VideoDropzone';
 import {
+  HIGHLIGHTS_API_URL,
   HighlightsApiError,
+  cancelHighlightJob,
   createHighlightJob,
+  getHighlightJob,
   highlightAssetUrl,
   isHighlightsApiConfigured,
   normalizeJobSnapshot,
 } from '../lib/highlightsApi';
-import { VIDEO_MAX_LABEL, formatDuration, validateVideoFile } from '../lib/video';
+import {
+  VIDEO_FORMATS_LABEL,
+  VIDEO_MAX_LABEL,
+  formatDuration,
+  formatTimestamp,
+  validateVideoFile,
+} from '../lib/video';
 
 const MATCH_FORMATS = ['ODI', 'T20', 'Test'];
 
@@ -57,10 +66,23 @@ const PREFERENCES = [
 ];
 
 const PIPELINE = [
-  { id: 'upload', label: 'Upload the recording', hint: 'Send the MP4 to the analysis service' },
-  { id: 'detect', label: 'Detect key events', hint: 'Wickets, fours, sixes and key moments' },
+  { id: 'upload', label: 'Upload the recording', hint: 'Send it to the local analysis service' },
+  {
+    id: 'detect',
+    label: 'Analyse the footage',
+    hint: 'Audio, crowd, motion and scene-change signals',
+  },
   { id: 'render', label: 'Render highlight clips', hint: 'Trim clips and build the combined reel' },
 ];
+
+const SIGNALS = [
+  ['audio', 'Audio'],
+  ['crowd', 'Crowd'],
+  ['motion', 'Motion'],
+  ['scene', 'Scene'],
+];
+
+const POLL_INTERVAL_MS = 1200;
 
 const EMPTY_FORM = { title: '', teamA: '', teamB: '', format: 'ODI', date: '', venue: '' };
 
@@ -75,6 +97,38 @@ const eventLabel = (event) => event?.event ?? event?.type ?? event?.label ?? 'Ev
 const eventConfidence = (event) =>
   Number.isFinite(event?.confidence) ? `${Math.round(event.confidence * 100)}%` : '—';
 
+const wait = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        const error = new Error('Aborted');
+        error.name = 'AbortError';
+        reject(error);
+      },
+      { once: true },
+    );
+  });
+
+function SignalList({ signals }) {
+  if (!signals || typeof signals !== 'object') return '—';
+
+  const entries = SIGNALS.filter(([key]) => Number.isFinite(signals[key]));
+  if (entries.length === 0) return '—';
+
+  return (
+    <span className="upload-signals">
+      {entries.map(([key, label]) => (
+        <span key={key} title={`${label} signal ${Math.round(signals[key] * 100)}%`}>
+          {label} {Math.round(signals[key] * 100)}%
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export default function UploadMatch() {
   const today = localToday();
   const [video, setVideo] = useState(null);
@@ -84,14 +138,23 @@ export default function UploadMatch() {
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState('idle');
   const [statusMessage, setStatusMessage] = useState('');
+  const [errorKind, setErrorKind] = useState(null);
+  const [uploadPercent, setUploadPercent] = useState(0);
   const [job, setJob] = useState(null);
+  const [notes, setNotes] = useState([]);
+
   const videoUrlRef = useRef(null);
   const abortRef = useRef(null);
+  const activeJobIdRef = useRef(null);
 
   useEffect(
     () => () => {
       if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current);
       abortRef.current?.abort();
+      if (activeJobIdRef.current) {
+        // Best effort: stop the backend job when the page unmounts mid-processing.
+        cancelHighlightJob(activeJobIdRef.current).catch(() => {});
+      }
     },
     [],
   );
@@ -118,7 +181,10 @@ export default function UploadMatch() {
     setErrors((current) => ({ ...current, video: undefined }));
     setStatus('idle');
     setStatusMessage('');
+    setErrorKind(null);
     setJob(null);
+    setNotes([]);
+    activeJobIdRef.current = null;
   };
 
   const handleDuration = (duration) => {
@@ -140,7 +206,10 @@ export default function UploadMatch() {
     setErrors((current) => ({ ...current, video: undefined }));
     setStatus('idle');
     setStatusMessage('');
+    setErrorKind(null);
     setJob(null);
+    setNotes([]);
+    activeJobIdRef.current = null;
   };
 
   const updateField = (field, value) => {
@@ -165,7 +234,7 @@ export default function UploadMatch() {
   const validate = () => {
     const next = {};
 
-    if (!video) next.video = 'Add an MP4 recording of the match before generating highlights.';
+    if (!video) next.video = `Add an ${VIDEO_FORMATS_LABEL} recording of the match before generating highlights.`;
 
     const title = form.title.trim();
     if (!title) next.title = 'Give the match a title so the results are easy to find.';
@@ -200,10 +269,78 @@ export default function UploadMatch() {
     venue: form.venue.trim() || null,
   };
 
+  const applyJob = (normalized) => {
+    setJob(normalized);
+    setNotes(normalized.notes);
+    activeJobIdRef.current = normalized.status === 'processing' ? normalized.id : null;
+
+    if (normalized.status === 'completed') {
+      if (normalized.events.length === 0) {
+        setStatus('empty');
+        setErrorKind(null);
+        setStatusMessage(
+          normalized.message ||
+            'No highlight moments were detected in this recording. The heuristic engine found no audio, motion or scene-change spikes above its threshold.',
+        );
+        return;
+      }
+
+      if (normalized.clips.length === 0) {
+        setStatus('error');
+        setErrorKind('job');
+        setStatusMessage('The analysis service finished but returned no playable clips.');
+        return;
+      }
+
+      setStatus('completed');
+      setErrorKind(null);
+      setStatusMessage(
+        normalized.message || `${normalized.events.length} potential highlight moments clipped.`,
+      );
+      return;
+    }
+
+    if (normalized.status === 'error') {
+      setStatus('error');
+      setErrorKind('job');
+      setStatusMessage(normalized.error || normalized.stage || 'The analysis job failed.');
+      return;
+    }
+
+    if (normalized.status === 'cancelled') {
+      setStatus('idle');
+      setErrorKind(null);
+      setStatusMessage('Processing was cancelled by the analysis service.');
+      return;
+    }
+
+    setStatus('processing');
+    setErrorKind(null);
+  };
+
+  const pollJob = async (jobId, signal) => {
+    while (!signal.aborted) {
+      await wait(POLL_INTERVAL_MS, signal);
+      if (signal.aborted) return null;
+
+      const snapshot = await getHighlightJob(jobId, { signal });
+      const normalized = normalizeJobSnapshot(snapshot);
+      if (!normalized) {
+        throw new HighlightsApiError('The analysis service returned an empty job update.');
+      }
+
+      applyJob(normalized);
+      if (normalized.status !== 'processing') return normalized;
+    }
+
+    return null;
+  };
+
   const handleGenerate = async () => {
     const nextErrors = validate();
     setErrors(nextErrors);
     setStatusMessage('');
+    setErrorKind(null);
     if (Object.keys(nextErrors).length > 0) {
       setStatus('idle');
       return;
@@ -213,8 +350,10 @@ export default function UploadMatch() {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    setStatus('processing');
+    setStatus('uploading');
+    setUploadPercent(0);
     setJob(null);
+    setNotes([]);
 
     try {
       const snapshot = await createHighlightJob({
@@ -222,73 +361,120 @@ export default function UploadMatch() {
         match: matchPayload,
         preferences,
         signal: controller.signal,
+        onUploadProgress: (percent) => {
+          if (controller.signal.aborted) return;
+          setUploadPercent(percent);
+        },
       });
-      const normalized = normalizeJobSnapshot(snapshot);
 
+      const normalized = normalizeJobSnapshot(snapshot);
       if (!normalized) {
-        setStatus('error');
-        setStatusMessage('The analysis service returned an empty job. Please try again.');
-        return;
+        throw new HighlightsApiError('The analysis service returned an empty job.');
       }
 
-      setJob(normalized);
+      setUploadPercent(100);
+      applyJob(normalized);
 
-      if (normalized.status === 'completed') {
-        setStatus('completed');
-        setStatusMessage('Highlights are ready.');
-      } else if (normalized.status === 'error') {
-        setStatus('error');
-        setStatusMessage(normalized.stage || 'The analysis service could not finish this match.');
-      } else if (normalized.status === 'cancelled') {
-        setStatus('idle');
-        setStatusMessage('The analysis job was cancelled by the service.');
-      } else {
-        // Polling arrives with the backend; this phase only accepts finished jobs.
-        setStatus('error');
-        setStatusMessage(
-          'The analysis service queued this job but this frontend does not poll for progress yet. No results were produced.',
-        );
+      if (normalized.status === 'processing') {
+        const finalSnapshot = await pollJob(normalized.id, controller.signal);
+        if (finalSnapshot) applyJob(finalSnapshot);
       }
     } catch (error) {
       if (error?.name === 'AbortError') {
         setStatus('idle');
-        setStatusMessage('Processing cancelled.');
+        setStatusMessage('Processing cancelled. Any clips generated for that job were removed.');
         return;
       }
 
       setStatus('error');
+      setErrorKind(
+        error instanceof HighlightsApiError &&
+          (error.code === 'backend-unavailable' || error.code === 'network-error')
+          ? 'backend'
+          : 'job',
+      );
       setStatusMessage(
         error instanceof HighlightsApiError
           ? error.message
-          : 'The highlights service could not be reached. Please try again.',
+          : 'The highlights service could not be reached. Check the backend terminal and try again.',
       );
     } finally {
-      abortRef.current = null;
+      if (abortRef.current === controller) abortRef.current = null;
     }
   };
 
-  const cancelProcessing = () => {
+  const cancelProcessing = async () => {
+    const jobId = job?.id ?? activeJobIdRef.current;
     abortRef.current?.abort();
     abortRef.current = null;
+    activeJobIdRef.current = null;
+    setStatus('idle');
+    setStatusMessage('Processing cancelled. Any clips generated for that job were removed.');
+    setJob(null);
+    setNotes([]);
+    setUploadPercent(0);
+
+    if (jobId) {
+      try {
+        await cancelHighlightJob(jobId);
+      } catch {
+        // The job may already have finished; the backend sweep still removes its files.
+      }
+    }
   };
 
   const events = job?.events ?? [];
   const clips = job?.clips ?? [];
-  const combinedUrl = highlightAssetUrl(job?.combined);
-  const progress = job?.progress ?? 0;
-  const stepDone = progress >= 100;
-  const activeStep = progress >= 70 ? 2 : progress >= 20 ? 1 : 0;
+  const combined = job?.combined ?? null;
+  const combinedUrl = highlightAssetUrl(combined);
+  const busy = status === 'uploading' || status === 'processing';
+  const progress = status === 'uploading' ? uploadPercent : job?.progress ?? 0;
+  const finished = status === 'completed' || status === 'empty';
+  const activeStep =
+    status === 'uploading' ? 0 : progress >= 70 ? 2 : progress >= 8 ? 1 : 0;
 
-  const downloadCombined = () => {
-    if (!combinedUrl) return;
+  const triggerDownload = (url, filename) => {
+    if (!url) return;
     const link = document.createElement('a');
-    link.href = combinedUrl;
-    link.download = `criciq-highlights-${job?.id ?? 'combined'}.mp4`;
+    link.href = url;
+    link.download = filename;
     link.rel = 'noopener';
     document.body.appendChild(link);
     link.click();
     link.remove();
   };
+
+  const downloadCombined = () => {
+    triggerDownload(
+      highlightAssetUrl(combined, { download: true }),
+      `criciq-highlights-${job?.id ?? 'combined'}.mp4`,
+    );
+  };
+
+  const downloadAllClips = () => {
+    clips.forEach((clip, index) => {
+      const url = highlightAssetUrl(clip, { download: true });
+      if (!url) return;
+      setTimeout(() => {
+        triggerDownload(url, clip.filename ?? `criciq-clip-${index + 1}.mp4`);
+      }, index * 400);
+    });
+  };
+
+  const statusChip =
+    status === 'idle'
+      ? 'Idle'
+      : status === 'uploading'
+        ? 'Uploading'
+        : status === 'processing'
+          ? 'Processing'
+          : status === 'completed'
+            ? 'Ready'
+            : status === 'empty'
+              ? 'No highlights'
+              : errorKind === 'backend'
+                ? 'Offline'
+                : 'Failed';
 
   return (
     <div className="page-stack">
@@ -312,13 +498,13 @@ export default function UploadMatch() {
         <div>
           <strong>
             {isHighlightsApiConfigured
-              ? 'Analysis service endpoint configured'
-              : 'Automatic video processing is unavailable in this phase'}
+              ? `Local analysis service configured at ${HIGHLIGHTS_API_URL}`
+              : 'Automatic video processing is unavailable'}
           </strong>
           <span>
             {isHighlightsApiConfigured
-              ? 'The Generate Highlights button hands your recording to the configured FastAPI service.'
-              : 'The Python analysis backend is not connected yet, so no events are detected and no clips are generated. Uploading and previewing the video here is fully local; nothing is sent anywhere.'}
+              ? 'Generate highlights uploads the recording to the FastAPI service on this computer. It validates the file with FFprobe, detects moments with FFmpeg and OpenCV, renders MP4 clips and deletes the upload when processing ends.'
+              : 'VITE_HIGHLIGHTS_API_URL is not set, so no events are detected and no clips are generated. Uploading and previewing the video here is fully local; nothing is sent anywhere.'}
           </span>
         </div>
       </div>
@@ -326,19 +512,20 @@ export default function UploadMatch() {
       <div className="upload-grid">
         <Card className="upload-video-card">
           <CardHeader icon={Film} title="Match video">
-            <span className="upload-format-chip">MP4</span>
+            <span className="upload-format-chip">MP4 · MOV · WebM</span>
           </CardHeader>
           <VideoDropzone
             video={video}
             error={uploadError || errors.video}
+            disabled={busy}
             onSelect={selectVideo}
             onRemove={removeVideo}
             onDuration={handleDuration}
           />
           <p className="upload-field-hint">
-            Recordings stay in this browser using a temporary object URL that is released when the video
-            is replaced or removed. Nothing is uploaded in this phase, and no video is stored in
-            localStorage or committed to the repository.
+            The browser previews the file through a temporary object URL. Uploading happens only when
+            you press Generate highlights, and the backend deletes its copy of the recording as soon as
+            processing finishes. Nothing is stored in localStorage or committed to the repository.
           </p>
         </Card>
 
@@ -448,7 +635,9 @@ export default function UploadMatch() {
         </CardHeader>
 
         <p className="upload-field-hint">
-          Pick the moments the analysis service should look for. At least one preference is required.
+          Pick the moments to look for. The current heuristic engine detects potential key moments
+          from audio, crowd, motion and scene changes; it stores your categories for the future
+          trained cricket event model rather than guessing a wicket or a six.
         </p>
 
         <div className="pref-grid">
@@ -489,23 +678,18 @@ export default function UploadMatch() {
 
       <Card>
         <CardHeader icon={Sparkles} title="Generate highlights">
-          <span className={`upload-status-chip upload-status-chip--${status}`}>
-            {status === 'idle' && 'Idle'}
-            {status === 'processing' && 'Processing'}
-            {status === 'completed' && 'Ready'}
-            {status === 'error' && 'Unavailable'}
-          </span>
+          <span className={`upload-status-chip upload-status-chip--${status}`}>{statusChip}</span>
         </CardHeader>
 
         <p className="upload-field-hint">
-          The button sends the recording, match details and preferences to the CricIQ highlights API. Until
-          that Python backend exists, it reports that automatic processing is unavailable instead of faking
-          a result.
+          {isHighlightsApiConfigured
+            ? 'The recording is uploaded to the local FastAPI service, analysed with FFmpeg/OpenCV, and turned into MP4 clips. Progress below comes from the backend job itself.'
+            : 'Set VITE_HIGHLIGHTS_API_URL to http://127.0.0.1:8000 and start the Python backend to enable automatic processing. Until then the button reports that processing is unavailable instead of faking a result.'}
         </p>
 
         <div className="upload-generate-row">
           <div className="upload-status-slot">
-            {status === 'idle' && statusMessage && (
+            {!busy && status === 'idle' && statusMessage && (
               <p className="upload-field-hint">{statusMessage}</p>
             )}
 
@@ -513,11 +697,25 @@ export default function UploadMatch() {
               <div className="upload-status upload-status--error" role="alert">
                 <AlertTriangle size={15} aria-hidden="true" />
                 <div>
-                  <strong>Highlights were not generated</strong>
+                  <strong>
+                    {errorKind === 'backend'
+                      ? 'Analysis service unavailable'
+                      : 'Highlights were not generated'}
+                  </strong>
                   <span>{statusMessage}</span>
                   {!isHighlightsApiConfigured && (
-                    <code>Set VITE_HIGHLIGHTS_API_URL when the FastAPI backend exists</code>
+                    <code>Set VITE_HIGHLIGHTS_API_URL in .env.local and restart bun run dev</code>
                   )}
+                </div>
+              </div>
+            )}
+
+            {status === 'empty' && (
+              <div className="upload-status upload-status--neutral" role="status">
+                <Info size={15} aria-hidden="true" />
+                <div>
+                  <strong>No highlight moments detected</strong>
+                  <span>{statusMessage}</span>
                 </div>
               </div>
             )}
@@ -528,32 +726,46 @@ export default function UploadMatch() {
                 <div>
                   <strong>{statusMessage || 'Highlights are ready'}</strong>
                   <span>
-                    {events.length} detected events · {clips.length} clips
+                    {events.length} detected moments · {clips.length} playable clips
                   </span>
                 </div>
               </div>
             )}
           </div>
 
-          <button
-            type="button"
-            className="upload-generate-btn"
-            onClick={handleGenerate}
-            disabled={status === 'processing'}
-          >
-            {status === 'processing' ? (
-              <Loader2 size={15} className="spin" aria-hidden="true" />
-            ) : (
-              <Sparkles size={15} aria-hidden="true" />
+          <div className="upload-generate-actions">
+            <button
+              type="button"
+              className="upload-generate-btn"
+              onClick={handleGenerate}
+              disabled={busy}
+            >
+              {busy ? (
+                <Loader2 size={15} className="spin" aria-hidden="true" />
+              ) : (
+                <Sparkles size={15} aria-hidden="true" />
+              )}
+              {status === 'uploading'
+                ? 'Uploading…'
+                : status === 'processing'
+                  ? 'Processing…'
+                  : 'Generate highlights'}
+            </button>
+
+            {busy && (
+              <button type="button" className="upload-btn upload-btn--ghost" onClick={cancelProcessing}>
+                Cancel
+              </button>
             )}
-            {status === 'processing' ? 'Processing…' : 'Generate highlights'}
-          </button>
+          </div>
         </div>
 
-        {status === 'processing' && (
+        {busy && (
           <div className="upload-progress-block" aria-live="polite">
             <div className="upload-progress-head">
-              <span>Processing video</span>
+              <span>
+                {status === 'uploading' ? 'Uploading recording' : job?.stage || 'Processing video'}
+              </span>
               <strong>{progress}%</strong>
             </div>
             <div
@@ -568,11 +780,12 @@ export default function UploadMatch() {
             </div>
             <ol className="pipeline">
               {PIPELINE.map((step, index) => {
-                const state = stepDone || index < activeStep
-                  ? 'done'
-                  : index === activeStep
-                    ? 'active'
-                    : 'pending';
+                const state =
+                  finished || index < activeStep
+                    ? 'done'
+                    : index === activeStep
+                      ? 'active'
+                      : 'pending';
 
                 return (
                   <li key={step.id} className={`pipeline-step ${state}`}>
@@ -587,9 +800,9 @@ export default function UploadMatch() {
                 );
               })}
             </ol>
-            <button type="button" className="upload-btn upload-btn--ghost" onClick={cancelProcessing}>
-              Cancel processing
-            </button>
+            <span className="upload-progress-note">
+              Uploads are processed one at a time. Cancelling stops FFmpeg and removes the job files.
+            </span>
           </div>
         )}
       </Card>
@@ -600,14 +813,23 @@ export default function UploadMatch() {
             <span className="sample-chip">Uploaded match only</span>
           </CardHeader>
 
+          {job?.video && (
+            <p className="upload-analyzed">
+              <Info size={13} aria-hidden="true" />
+              Analysed {formatDuration(job.video.duration) ?? '—'} · {job.video.width}×
+              {job.video.height} · {job.video.codec}
+              {job.video.has_audio === false ? ' · no audio track' : ''}
+            </p>
+          )}
+
           {events.length === 0 ? (
             <div className="upload-empty">
               <Film size={22} aria-hidden="true" />
-              <p>No detected events yet.</p>
+              <p>{status === 'empty' ? 'No potential key moments detected.' : 'No detected events yet.'}</p>
               <span>
-                Wickets, fours, sixes and key moments appear here with their timestamp and clip once
-                the analysis backend processes a recording. Nothing is predicted or invented in the
-                meantime.
+                {status === 'empty'
+                  ? 'Every segment scored below the detection threshold, so nothing was clipped. Try a longer recording with more crowd noise or camera movement.'
+                  : 'Events appear here after the local service analyses a recording, each with its timestamp, confidence and downloadable clip.'}
               </span>
             </div>
           ) : (
@@ -617,21 +839,30 @@ export default function UploadMatch() {
                   <tr>
                     <th>Timestamp</th>
                     <th>Event</th>
-                    <th>Over</th>
                     <th>Confidence</th>
+                    <th>Signals</th>
                     <th>Clip</th>
                   </tr>
                 </thead>
                 <tbody>
                   {events.map((event, index) => (
                     <tr key={event.id ?? `${index}-${event.timestamp ?? index}`}>
-                      <td>{formatDuration(event.start ?? event.timestamp) ?? '—'}</td>
+                      <td>
+                        <span className="upload-timestamp">
+                          {formatTimestamp(Number(event.start ?? event.timestamp))}
+                        </span>
+                      </td>
                       <td>{eventLabel(event)}</td>
-                      <td>{event.over ?? '—'}</td>
                       <td>{eventConfidence(event)}</td>
                       <td>
-                        {highlightAssetUrl(event.clip) ? (
-                          <a href={highlightAssetUrl(event.clip)} download>
+                        <SignalList signals={event.signals} />
+                      </td>
+                      <td>
+                        {event.clip ? (
+                          <a
+                            href={highlightAssetUrl(event.clip, { download: true })}
+                            download={`criciq-${event.id ?? `event-${index + 1}`}.mp4`}
+                          >
                             <Download size={12} aria-hidden="true" /> MP4
                           </a>
                         ) : (
@@ -651,22 +882,48 @@ export default function UploadMatch() {
           {clips.length === 0 ? (
             <div className="upload-empty">
               <Scissors size={22} aria-hidden="true" />
-              <p>No highlight clips yet.</p>
-              <span>Individual clips are listed here after the service renders them.</span>
+              <p>{status === 'empty' ? 'Nothing to clip.' : 'No highlight clips yet.'}</p>
+              <span>
+                {status === 'empty'
+                  ? 'A job that detects no moments produces no clips.'
+                  : 'Each rendered MP4 appears here with playback and a download link.'}
+              </span>
             </div>
           ) : (
             <ul className="upload-clip-list">
-              {clips.map((clip, index) => (
-                <li key={clip.id ?? `${index}-clip`}>
-                  <span>{clip.label ?? clip.event ?? `Clip ${index + 1}`}</span>
-                  <span>
-                    {formatDuration(clip.start) ?? '—'} – {formatDuration(clip.end) ?? '—'}
-                  </span>
-                  <a href={highlightAssetUrl(clip)} download>
-                    <Download size={12} aria-hidden="true" /> Download
-                  </a>
-                </li>
-              ))}
+              {clips.map((clip, index) => {
+                const clipUrl = highlightAssetUrl(clip);
+                return (
+                  <li key={clip.id ?? `${index}-clip`} className="upload-clip-item">
+                    <div className="upload-clip-head">
+                      <span className="upload-clip-title">
+                        {clip.label ?? `Clip ${index + 1}`}
+                      </span>
+                      <span className="upload-clip-time">
+                        {formatTimestamp(Number(clip.start))} –{' '}
+                        {formatTimestamp(Number(clip.end))}
+                      </span>
+                      <a
+                        href={highlightAssetUrl(clip, { download: true })}
+                        download={clip.filename ?? `criciq-clip-${index + 1}.mp4`}
+                      >
+                        <Download size={12} aria-hidden="true" /> Download
+                      </a>
+                    </div>
+                    {clipUrl && (
+                      <video
+                        className="upload-clip-player"
+                        src={clipUrl}
+                        controls
+                        playsInline
+                        preload="metadata"
+                      >
+                        Your browser cannot play this clip.
+                      </video>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Card>
@@ -674,9 +931,31 @@ export default function UploadMatch() {
         <Card>
           <CardHeader icon={Film} title="Combined highlights" />
           <p className="upload-field-hint">
-            One reel that stitches every detected event together. Downloads stay disabled until real
-            generated files exist.
+            One reel that stitches every rendered segment together, built with FFmpeg from the actual
+            uploaded recording.
           </p>
+
+          {combinedUrl && (
+            <>
+              <video
+                className="upload-combined-player"
+                src={combinedUrl}
+                controls
+                playsInline
+                preload="metadata"
+              >
+                Your browser cannot play the combined reel.
+              </video>
+              <span className="upload-combined-meta">
+                {combined?.clip_count ?? clips.length} clips ·{' '}
+                {formatDuration(combined?.duration) ?? '—'}
+                {combined?.size_bytes
+                  ? ` · ${(combined.size_bytes / (1024 * 1024)).toFixed(1)} MB`
+                  : ''}
+              </span>
+            </>
+          )}
+
           <div className="upload-downloads">
             <button
               type="button"
@@ -691,8 +970,9 @@ export default function UploadMatch() {
             <button
               type="button"
               className="upload-btn upload-btn--ghost"
-              disabled
-              title="No generated clips yet"
+              onClick={downloadAllClips}
+              disabled={clips.length === 0}
+              title={clips.length > 0 ? 'Download each clip' : 'No generated clips yet'}
             >
               <Download size={14} aria-hidden="true" />
               Download all clips
@@ -700,15 +980,27 @@ export default function UploadMatch() {
           </div>
           <span className="upload-downloads-note">
             {combinedUrl
-              ? 'Combined reel is ready to download.'
-              : 'Downloads unlock only when the analysis service returns generated files.'}
+              ? 'The reel streams from the local backend; downloads are served as attachments.'
+              : 'Downloads unlock when the analysis service returns generated files.'}
           </span>
         </Card>
       </div>
 
+      {notes.length > 0 && (
+        <Card className="upload-notes-card">
+          <CardHeader icon={Info} title="How these moments were detected" />
+          <ul className="upload-notes">
+            {notes.map((note, index) => (
+              <li key={index}>{note}</li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       <p className="sample-note">
-        Uploaded matches are kept apart from the fictional sample fixtures. The {VIDEO_MAX_LABEL} size
-        limit applies to this phase only, and no video is committed to GitHub or stored in localStorage.
+        Uploaded matches are kept apart from the fictional sample fixtures. Clips are rendered from
+        the real recording, the upload is deleted when processing ends, and generated files expire
+        after the backend retention window. No video is committed to Git or stored in localStorage.
       </p>
     </div>
   );
