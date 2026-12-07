@@ -165,7 +165,15 @@ function uploadJob({ body, signal, onUploadProgress }) {
  * Hand a recording and its match context to the analysis service.
  * Resolves with the job snapshot created by the backend (normally `queued`).
  */
-export async function createHighlightJob({ file, match, preferences, signal, onUploadProgress } = {}) {
+export async function createHighlightJob({
+  file,
+  match,
+  preferences,
+  scoreboardRegion,
+  scoreboardFrame,
+  signal,
+  onUploadProgress,
+} = {}) {
   if (!file) {
     throw new HighlightsApiError('Add a match recording before requesting highlights.', {
       code: 'missing-video',
@@ -176,6 +184,18 @@ export async function createHighlightJob({ file, match, preferences, signal, onU
   body.append('video', file, file.name);
   body.append('match', JSON.stringify(match ?? {}));
   body.append('preferences', JSON.stringify({ events: preferences ?? [] }));
+  const frame = Number(scoreboardFrame);
+  body.append(
+    'scoreboard',
+    JSON.stringify(
+      scoreboardRegion
+        ? {
+            region: scoreboardRegion,
+            ...(Number.isFinite(frame) && frame >= 0 ? { frame } : {}),
+          }
+        : {},
+    ),
+  );
 
   return uploadJob({ body, signal, onUploadProgress });
 }
@@ -274,5 +294,6 @@ export function normalizeJobSnapshot(job) {
     events: Array.isArray(job.events) ? job.events : [],
     clips: Array.isArray(job.clips) ? job.clips : [],
     combined: job.combined ?? job.combined_highlights ?? job.combinedHighlights ?? null,
+    detection: job.detection ?? null,
   };
 }

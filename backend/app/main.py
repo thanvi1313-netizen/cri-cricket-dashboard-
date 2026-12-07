@@ -33,6 +33,7 @@ from .media import (
     probe_video,
     safe_upload_path,
 )
+from .ocr import ocr_status
 from .pipeline import run_pipeline
 from .store import JobStore
 
@@ -96,6 +97,33 @@ class PreferencePayload(BaseModel):
     events: list[str] = Field(default_factory=list)
 
 
+class RegionBox(BaseModel):
+    """A manual scoreboard crop in normalised frame coordinates (0-1)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    x: float = Field(ge=0.0, le=0.99)
+    y: float = Field(ge=0.0, le=0.99)
+    width: float = Field(gt=0.0, le=1.0)
+    height: float = Field(gt=0.0, le=1.0)
+
+    @field_validator("width", "height")
+    @classmethod
+    def _minimum_size(cls, value: float) -> float:
+        if value < 0.01:
+            raise ValueError("must cover at least 1% of the frame")
+        return value
+
+
+class ScoreboardSelection(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    region: RegionBox | None = None
+    # Timestamp (seconds) of the frame the region was drawn on. Discovery
+    # starts there but still searches the rest of the recording.
+    frame: float | None = Field(default=None, ge=0.0)
+
+
 def _format_validation(exc: ValidationError, label: str) -> str:
     first = exc.errors()[0]
     field = ".".join(str(part) for part in first.get("loc", ()) if part != "body") or "payload"
@@ -151,6 +179,33 @@ def _parse_preferences(raw: str) -> dict:
     return {"events": ordered}
 
 
+def _parse_scoreboard(raw: str) -> dict | None:
+    """Parse the optional manually selected scoreboard region."""
+    if not raw or raw.strip() in {"", "{}", "null"}:
+        return None
+
+    payload = _parse_json_form(raw, "Scoreboard region")
+    if payload.get("region") is None:
+        return None
+
+    try:
+        selection = ScoreboardSelection.model_validate(payload)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=400, detail=_format_validation(exc, "Scoreboard region")
+        ) from exc
+
+    region = selection.region
+    if region is None:
+        return None
+    if region.x + region.width > 1.0001 or region.y + region.height > 1.0001:
+        raise HTTPException(
+            status_code=400,
+            detail="Scoreboard region must stay inside the video frame.",
+        )
+    return {"region": region.model_dump(), "frame": selection.frame}
+
+
 def _tool_available(binary: str) -> bool:
     if Path(binary).is_file():
         return True
@@ -190,8 +245,11 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="CricIQ Highlights API",
-    version="1.0.0",
-    description="Local heuristic cricket highlight detection built on FFmpeg, OpenCV and NumPy.",
+    version="2.3.0",
+    description=(
+        "Local cricket highlight detection: FFmpeg/OpenCV signals, scoreboard OCR and "
+        "rule-based wicket, four and six classification."
+    ),
     lifespan=lifespan,
 )
 
@@ -239,6 +297,7 @@ async def index() -> dict:
 @app.get("/api/health")
 async def health() -> dict:
     jobs = store.all()
+    ocr = ocr_status()
     return {
         "status": "ok",
         "service": "criciq-highlights",
@@ -246,6 +305,10 @@ async def health() -> dict:
         "ffmpeg": _tool_available(settings.ffmpeg_bin),
         "ffprobe": _tool_available(settings.ffprobe_bin),
         "opencv": _opencv_version(),
+        "ocr": ocr["available"],
+        "ocr_engine": ocr["engine"],
+        "ocr_error": ocr["error"],
+        "ocr_enabled": settings.ocr_enabled,
         "max_upload_mb": settings.max_upload_bytes // (1024 * 1024),
         "max_duration_minutes": round(settings.max_duration_seconds / 60),
         "allowed_origins": settings.allowed_origins,
@@ -268,6 +331,7 @@ async def create_job(
     video: UploadFile = File(...),
     match: str = Form("{}"),
     preferences: str = Form("{}"),
+    scoreboard: str = Form("{}"),
 ) -> dict:
     original_name = (video.filename or "recording").replace("\\", "/").split("/")[-1][:200]
     extension = extension_of(original_name)
@@ -279,6 +343,7 @@ async def create_job(
 
     parsed_match = _parse_match(match)
     parsed_preferences = _parse_preferences(preferences)
+    parsed_scoreboard = _parse_scoreboard(scoreboard)
 
     settings.ensure_dirs()
     job_id = uuid.uuid4().hex
@@ -332,6 +397,8 @@ async def create_job(
         video=metadata,
         match=parsed_match,
         preferences=parsed_preferences,
+        scoreboard_region=parsed_scoreboard["region"] if parsed_scoreboard else None,
+        scoreboard_frame=parsed_scoreboard["frame"] if parsed_scoreboard else None,
     )
 
     app.state.executor.submit(run_pipeline, job.id, store, settings)

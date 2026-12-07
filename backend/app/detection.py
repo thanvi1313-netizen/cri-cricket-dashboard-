@@ -359,6 +359,48 @@ def _fit(values: np.ndarray | None, length: int) -> np.ndarray | None:
     return np.pad(flat, (0, length - flat.size), mode="constant")
 
 
+def normalised_signals(features: FeatureTrack) -> dict[str, np.ndarray | None]:
+    """Put every signal on one 0-1 timeline and build the excitement score."""
+    bin_count = max(
+        len(features.motion),
+        len(features.scene),
+        len(features.audio) if features.audio is not None else 0,
+    )
+    if bin_count == 0:
+        return {"audio": None, "crowd": None, "motion": None, "scene": None, "score": np.zeros(0)}
+
+    motion = _fit(_smooth(_normalise(features.motion)), bin_count)
+    scene = _fit(_smooth(_normalise(features.scene)), bin_count)
+    audio = (
+        _fit(_smooth(_normalise(features.audio)), bin_count)
+        if features.audio is not None
+        else None
+    )
+    crowd = (
+        _fit(_smooth(_normalise(features.crowd)), bin_count)
+        if features.crowd is not None
+        else None
+    )
+
+    if audio is not None:
+        score = (
+            0.35 * audio
+            + 0.15 * (crowd if crowd is not None else 0.0)
+            + 0.3 * motion
+            + 0.2 * scene
+        )
+    else:
+        score = 0.6 * motion + 0.4 * scene
+
+    return {
+        "audio": audio,
+        "crowd": crowd,
+        "motion": motion,
+        "scene": scene,
+        "score": _smooth(np.asarray(score, dtype=np.float64), window=3),
+    }
+
+
 def _signal_breakdown(
     features: FeatureTrack,
     start_bin: int,
@@ -375,33 +417,24 @@ def _signal_breakdown(
     return breakdown
 
 
-def detect_highlights(
+def heuristic_events(
     features: FeatureTrack,
     settings: Settings,
-    preferences: dict,
 ) -> tuple[list[dict], list[str]]:
-    """Return potential highlight segments, never fabricated cricket events."""
+    """Return excitement-only candidates, labelled as potential key moments."""
     bin_seconds = features.bin_seconds
-    bin_count = max(
-        len(features.motion),
-        len(features.scene),
-        len(features.audio) if features.audio is not None else 0,
+    tracks = normalised_signals(features)
+    score = tracks["score"]
+    bin_count = int(score.size)
+    motion, scene, audio, crowd = (
+        tracks["motion"],
+        tracks["scene"],
+        tracks["audio"],
+        tracks["crowd"],
     )
 
     if bin_count == 0:
         return [], ["No analysable frames were found in this recording."]
-
-    motion = _fit(_smooth(_normalise(features.motion)), bin_count)
-    scene = _fit(_smooth(_normalise(features.scene)), bin_count)
-    audio = _fit(_smooth(_normalise(features.audio)), bin_count) if features.audio is not None else None
-    crowd = _fit(_smooth(_normalise(features.crowd)), bin_count) if features.crowd is not None else None
-
-    if audio is not None:
-        score = 0.35 * audio + 0.15 * (crowd if crowd is not None else 0.0) + 0.3 * motion + 0.2 * scene
-    else:
-        score = 0.6 * motion + 0.4 * scene
-
-    score = _smooth(score, window=3)
 
     spread = float(np.percentile(score, 95) - np.percentile(score, 50))
     if spread < settings.min_score_spread:
@@ -495,22 +528,10 @@ def detect_highlights(
         )
 
     notes = list(features.notes)
-    notes.append(
-        "The heuristic engine measures crowd/audio intensity, motion and scene changes. It cannot "
-        "identify cricket events, so every segment is labelled a potential key moment instead of a "
-        "wicket, four or six."
-    )
-    notes.append(
-        "Highlight preferences are stored with the job, but this engine does not use them to filter "
-        "or classify segments yet — they are ready for the trained cricket event model."
-    )
     if dropped:
         notes.append(
-            f"{dropped} lower-scoring segment(s) were skipped to stay within the {settings.max_clips}-clip limit."
+            f"{dropped} lower-scoring segment(s) were skipped to stay within the "
+            f"{settings.max_clips}-clip limit."
         )
-
-    requested = preferences.get("events") if isinstance(preferences, dict) else None
-    if isinstance(requested, list) and requested:
-        notes.append("Requested categories: " + ", ".join(str(item) for item in requested) + ".")
 
     return events, notes

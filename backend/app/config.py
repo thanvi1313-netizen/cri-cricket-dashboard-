@@ -34,6 +34,13 @@ def _env_float(name: str, default: float) -> float:
         return default
 
 
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    return raw.strip().lower() not in {"0", "false", "no", "off"}
+
+
 def _env_list(name: str, default: list[str]) -> list[str]:
     raw = os.environ.get(name)
     if not raw:
@@ -84,6 +91,33 @@ class Settings:
         self.peak_percentile = min(99.0, max(50.0, _env_float("CRICIQ_PEAK_PERCENTILE", 90.0)))
         self.min_score_spread = max(0.0, _env_float("CRICIQ_MIN_SCORE_SPREAD", 0.02))
         self.max_clips = max(1, _env_int("CRICIQ_MAX_CLIPS", 10))
+
+        # Scoreboard OCR. The overlay is located once, then only re-read when its
+        # pixels change, which keeps a CPU-only machine responsive.
+        self.ocr_enabled = _env_bool("CRICIQ_OCR_ENABLED", True)
+        self.ocr_width = max(480, _env_int("CRICIQ_OCR_WIDTH", 960))
+        self.ocr_discovery_frames = max(4, _env_int("CRICIQ_OCR_DISCOVERY_FRAMES", 24))
+        self.ocr_interval_seconds = max(0.5, _env_float("CRICIQ_OCR_INTERVAL_SECONDS", 1.0))
+        self.ocr_force_interval_seconds = max(
+            self.ocr_interval_seconds,
+            _env_float("CRICIQ_OCR_FORCE_INTERVAL_SECONDS", 4.0),
+        )
+        self.ocr_change_threshold = max(0.05, _env_float("CRICIQ_OCR_CHANGE_THRESHOLD", 1.2))
+        self.ocr_appearance_distance = max(2.0, _env_float("CRICIQ_OCR_APPEARANCE_DISTANCE", 16.0))
+        self.ocr_min_region_score = max(0.0, _env_float("CRICIQ_OCR_MIN_REGION_SCORE", 1.0))
+        # Before a baseline score exists, keep sampling on a timer even when the
+        # crop looks unchanged: a recording can open with a title graphic, an
+        # advert or a replay, and the live scoreboard only appears later.
+        self.ocr_baseline_interval_seconds = max(
+            0.5, _env_float("CRICIQ_OCR_BASELINE_INTERVAL_SECONDS", 2.0)
+        )
+
+        # Scoreboard moments need less tail than an excitement-only peak.
+        self.score_pre_roll_seconds = max(0.0, _env_float("CRICIQ_SCORE_PRE_ROLL_SECONDS", 8.0))
+        self.score_post_roll_seconds = max(0.0, _env_float("CRICIQ_SCORE_POST_ROLL_SECONDS", 5.0))
+        self.ocr_merge_window_seconds = max(
+            1.0, _env_float("CRICIQ_OCR_MERGE_WINDOW_SECONDS", 4.0)
+        )
 
         # FFmpeg encoding of clips / the combined reel.
         self.video_crf = max(0, _env_int("CRICIQ_VIDEO_CRF", 23))

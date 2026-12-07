@@ -10,6 +10,7 @@ import {
   MapPin,
   MoveRight,
   Scissors,
+  ScanLine,
   Sparkles,
   Star,
   Target,
@@ -17,6 +18,7 @@ import {
   Zap,
 } from 'lucide-react';
 import Card, { CardHeader } from '../components/Card';
+import ScoreboardPicker from '../components/ScoreboardPicker';
 import VideoDropzone from '../components/VideoDropzone';
 import {
   HIGHLIGHTS_API_URL,
@@ -80,7 +82,27 @@ const SIGNALS = [
   ['crowd', 'Crowd'],
   ['motion', 'Motion'],
   ['scene', 'Scene'],
+  ['ocr', 'OCR'],
 ];
+
+const CATEGORY_META = {
+  wicket: { label: 'Wicket', className: 'upload-category--wicket' },
+  four: { label: 'Four', className: 'upload-category--four' },
+  six: { label: 'Six', className: 'upload-category--six' },
+  key_moment: { label: 'Key Moment', className: 'upload-category--key' },
+  unclassified: { label: 'Unclassified', className: 'upload-category--unknown' },
+};
+
+const eventCategory = (event) =>
+  CATEGORY_META[event?.type] ?? {
+    label: event?.category ?? 'Unclassified',
+    className: 'upload-category--unknown',
+  };
+
+const formatOvers = (overs) => {
+  if (overs === null || overs === undefined || overs === '') return null;
+  return Number.isFinite(Number(overs)) ? `${Number(overs).toFixed(1)} ov` : null;
+};
 
 const POLL_INTERVAL_MS = 1200;
 
@@ -115,7 +137,7 @@ const wait = (ms, signal) =>
 function SignalList({ signals }) {
   if (!signals || typeof signals !== 'object') return '—';
 
-  const entries = SIGNALS.filter(([key]) => Number.isFinite(signals[key]));
+  const entries = SIGNALS.filter(([key]) => Number.isFinite(signals[key]) && signals[key] > 0);
   if (entries.length === 0) return '—';
 
   return (
@@ -126,6 +148,26 @@ function SignalList({ signals }) {
         </span>
       ))}
     </span>
+  );
+}
+
+function CategoryBreakdown({ events }) {
+  const counts = events.reduce((totals, event) => {
+    const key = event?.type && CATEGORY_META[event.type] ? event.type : 'unclassified';
+    totals[key] = (totals[key] ?? 0) + 1;
+    return totals;
+  }, {});
+
+  if (Object.keys(counts).length === 0) return null;
+
+  return (
+    <div className="upload-category-summary">
+      {Object.entries(counts).map(([key, count]) => (
+        <span key={key} className={`upload-category ${CATEGORY_META[key].className}`}>
+          {CATEGORY_META[key].label} {count}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -142,6 +184,8 @@ export default function UploadMatch() {
   const [uploadPercent, setUploadPercent] = useState(0);
   const [job, setJob] = useState(null);
   const [notes, setNotes] = useState([]);
+  const [scoreboardRegion, setScoreboardRegion] = useState(null);
+  const [scoreboardFrame, setScoreboardFrame] = useState(null);
 
   const videoUrlRef = useRef(null);
   const abortRef = useRef(null);
@@ -184,6 +228,8 @@ export default function UploadMatch() {
     setErrorKind(null);
     setJob(null);
     setNotes([]);
+    setScoreboardRegion(null);
+    setScoreboardFrame(null);
     activeJobIdRef.current = null;
   };
 
@@ -209,6 +255,8 @@ export default function UploadMatch() {
     setErrorKind(null);
     setJob(null);
     setNotes([]);
+    setScoreboardRegion(null);
+    setScoreboardFrame(null);
     activeJobIdRef.current = null;
   };
 
@@ -360,6 +408,8 @@ export default function UploadMatch() {
         file: video.file,
         match: matchPayload,
         preferences,
+        scoreboardRegion,
+        scoreboardFrame,
         signal: controller.signal,
         onUploadProgress: (percent) => {
           if (controller.signal.aborted) return;
@@ -426,6 +476,9 @@ export default function UploadMatch() {
   const events = job?.events ?? [];
   const clips = job?.clips ?? [];
   const combined = job?.combined ?? null;
+  const detection = job?.detection ?? null;
+  const debugImages = detection?.debug_images ?? [];
+  const debugReads = detection?.debug_reads ?? [];
   const combinedUrl = highlightAssetUrl(combined);
   const busy = status === 'uploading' || status === 'processing';
   const progress = status === 'uploading' ? uploadPercent : job?.progress ?? 0;
@@ -635,9 +688,10 @@ export default function UploadMatch() {
         </CardHeader>
 
         <p className="upload-field-hint">
-          Pick the moments to look for. The current heuristic engine detects potential key moments
-          from audio, crowd, motion and scene changes; it stores your categories for the future
-          trained cricket event model rather than guessing a wicket or a six.
+          These filters are applied by the local analysis service. Wickets, fours and sixes are only
+          reported when the scoreboard OCR validates the score change; key moments cover strong
+          audio, crowd, motion or scene-change peaks. Unclassified score changes are kept under Key
+          moments for review.
         </p>
 
         <div className="pref-grid">
@@ -674,6 +728,22 @@ export default function UploadMatch() {
             {errors.preferences}
           </p>
         )}
+      </Card>
+
+      <Card>
+        <CardHeader icon={ScanLine} title="Scoreboard region">
+          <span className="upload-format-chip">
+            {scoreboardRegion ? 'Manual selection' : 'Automatic detection'}
+          </span>
+        </CardHeader>
+        <ScoreboardPicker
+          video={video}
+          region={scoreboardRegion}
+          frame={scoreboardFrame}
+          onChange={setScoreboardRegion}
+          onFrameChange={setScoreboardFrame}
+          disabled={busy}
+        />
       </Card>
 
       <Card>
@@ -822,14 +892,52 @@ export default function UploadMatch() {
             </p>
           )}
 
+          {detection && (
+            <div
+              className={`upload-detection${detection.scoreboard_detected ? ' upload-detection--active' : ''}`}
+            >
+              <Info size={13} aria-hidden="true" />
+              <span>
+                {detection.ocr_available === false
+                  ? 'Scoreboard OCR unavailable — score: N/A. Events are heuristic key moments only.'
+                  : detection.scoreboard_detected
+                    ? `Scoreboard OCR: ${detection.region_label ?? 'overlay'} (${
+                        detection.scoreboard_source === 'manual' ? 'manual' : 'automatic'
+                      }) · ${detection.score_reads ?? 0} score reads · ${
+                        detection.score_changes ?? 0
+                      } changes${
+                        Number.isFinite(Number(detection.region_time))
+                          ? ` · found at ${formatTimestamp(Number(detection.region_time))}`
+                          : ''
+                      }${
+                        detection.search_frames ? ` · ${detection.search_frames} frames searched` : ''
+                      }${
+                        (detection.score_reads ?? 0) === 0 ? ' · score: N/A' : ''
+                      }`
+                    : 'No readable scoreboard found — score: N/A. Events are heuristic key moments only.'}
+              </span>
+              {detection.scoreboard_detected && detection.rejected_reads > 0 && (
+                <em>
+                  {detection.rejected_reads} reads rejected (ads, graphics or replays)
+                  {detection.replay_rejections
+                    ? ` · ${detection.replay_rejections} replay/duplicate`
+                    : ''}
+                </em>
+              )}
+              {detection.manual_region && <em>Manual region</em>}
+            </div>
+          )}
+
+          {events.length > 0 && <CategoryBreakdown events={events} />}
+
           {events.length === 0 ? (
             <div className="upload-empty">
               <Film size={22} aria-hidden="true" />
               <p>{status === 'empty' ? 'No potential key moments detected.' : 'No detected events yet.'}</p>
               <span>
                 {status === 'empty'
-                  ? 'Every segment scored below the detection threshold, so nothing was clipped. Try a longer recording with more crowd noise or camera movement.'
-                  : 'Events appear here after the local service analyses a recording, each with its timestamp, confidence and downloadable clip.'}
+                  ? 'Nothing matched this recording and your selected preferences. Check the notes below for whether a scoreboard was found, then widen the preferences or try another recording.'
+                  : 'Events appear here after the local service analyses a recording, each with its category, timestamp, supporting evidence and a downloadable clip.'}
               </span>
             </div>
           ) : (
@@ -838,39 +946,75 @@ export default function UploadMatch() {
                 <thead>
                   <tr>
                     <th>Timestamp</th>
-                    <th>Event</th>
+                    <th>Category</th>
+                    <th>Supporting evidence</th>
                     <th>Confidence</th>
-                    <th>Signals</th>
                     <th>Clip</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {events.map((event, index) => (
-                    <tr key={event.id ?? `${index}-${event.timestamp ?? index}`}>
-                      <td>
-                        <span className="upload-timestamp">
-                          {formatTimestamp(Number(event.start ?? event.timestamp))}
-                        </span>
-                      </td>
-                      <td>{eventLabel(event)}</td>
-                      <td>{eventConfidence(event)}</td>
-                      <td>
-                        <SignalList signals={event.signals} />
-                      </td>
-                      <td>
-                        {event.clip ? (
-                          <a
-                            href={highlightAssetUrl(event.clip, { download: true })}
-                            download={`criciq-${event.id ?? `event-${index + 1}`}.mp4`}
-                          >
-                            <Download size={12} aria-hidden="true" /> MP4
-                          </a>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {events.map((event, index) => {
+                    const category = eventCategory(event);
+                    const change = event.score_change;
+                    const overs =
+                      formatOvers(event.over) ?? formatOvers(change?.to?.overs) ?? null;
+
+                    return (
+                      <tr key={event.id ?? `${index}-${event.timestamp ?? index}`}>
+                        <td>
+                          <span className="upload-timestamp">
+                            {formatTimestamp(Number(event.timestamp ?? event.start))}
+                          </span>
+                          <span className="upload-over">{overs ?? 'Overs N/A'}</span>
+                        </td>
+                        <td>
+                          <span className={`upload-category ${category.className}`}>
+                            {category.label}
+                          </span>
+                          {eventLabel(event) !== category.label && (
+                            <span className="upload-category-name">{eventLabel(event)}</span>
+                          )}
+                        </td>
+                        <td>
+                          {change ? (
+                            <span className="upload-score-change">
+                              {change.from.runs}/{change.from.wickets} → {change.to.runs}/
+                              {change.to.wickets}
+                            </span>
+                          ) : (
+                            <span className="upload-score-change upload-score-change--na">
+                              Score: N/A
+                            </span>
+                          )}
+                          {Array.isArray(event.evidence) && event.evidence.length > 0 ? (
+                            <ul className="upload-evidence">
+                              {event.evidence.slice(0, 4).map((line, lineIndex) => (
+                                <li key={lineIndex}>{line}</li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <ul className="upload-evidence">
+                              <li>No additional evidence recorded for this moment.</li>
+                            </ul>
+                          )}
+                          <SignalList signals={event.signals} />
+                        </td>
+                        <td>{eventConfidence(event)}</td>
+                        <td>
+                          {event.clip ? (
+                            <a
+                              href={highlightAssetUrl(event.clip, { download: true })}
+                              download={`criciq-${event.id ?? `event-${index + 1}`}.mp4`}
+                            >
+                              <Download size={12} aria-hidden="true" /> MP4
+                            </a>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -984,6 +1128,93 @@ export default function UploadMatch() {
               : 'Downloads unlock when the analysis service returns generated files.'}
           </span>
         </Card>
+
+        {detection && (debugImages.length > 0 || debugReads.length > 0) && (
+          <Card className="upload-debug-card">
+            <CardHeader icon={ScanLine} title="OCR debugging preview">
+              <span className="sample-chip">What the OCR actually read</span>
+            </CardHeader>
+            <p className="upload-field-hint">
+              These are the real crops the backend used. A rejected or unreadable read is shown as
+              N/A, never replaced with a guessed score.
+            </p>
+
+            {debugImages.length > 0 && (
+              <div className="upload-debug-grid">
+                {debugImages.map((image) => (
+                  <figure key={image.filename} className="upload-debug-figure">
+                    <img
+                      src={highlightAssetUrl(image)}
+                      alt={`${image.label} scoreboard crop at ${formatTimestamp(Number(image.time))}`}
+                      loading="lazy"
+                    />
+                    <figcaption>
+                      <span>
+                        {image.label} · {formatTimestamp(Number(image.time))}
+                      </span>
+                      <span className="upload-debug-summary">
+                        {image.runs != null
+                          ? `${image.runs}/${image.wickets ?? '—'}${
+                              Number.isFinite(Number(image.overs))
+                                ? ` · ${Number(image.overs).toFixed(1)} ov`
+                                : ' · overs N/A'
+                            }`
+                          : image.status === 'read'
+                            ? 'score N/A'
+                            : image.status || 'unreadable'}
+                      </span>
+                      {image.text && <span className="upload-debug-raw">{image.text}</span>}
+                      {image.reason && <span className="upload-debug-raw">{image.reason}</span>}
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            )}
+
+            {debugReads.length > 0 && (
+              <details className="upload-debug-reads">
+                <summary>Raw OCR reads ({debugReads.length})</summary>
+                <div className="upload-table-wrap">
+                  <table className="upload-table upload-debug-table">
+                    <thead>
+                      <tr>
+                        <th>Time</th>
+                        <th>Status</th>
+                        <th>Phase</th>
+                        <th>Runs</th>
+                        <th>Wkts</th>
+                        <th>Overs</th>
+                        <th>Recognised text</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {debugReads.slice(-80).map((read, index) => (
+                        <tr key={`${read.time}-${index}`}>
+                          <td>{formatTimestamp(Number(read.time))}</td>
+                          <td>
+                            <span className={`upload-read-status upload-read-status--${read.status}`}>
+                              {read.status}
+                            </span>
+                          </td>
+                          <td>{read.phase ?? 'tracking'}</td>
+                          <td>{read.runs ?? 'N/A'}</td>
+                          <td>{read.wickets ?? 'N/A'}</td>
+                          <td>{
+                            Number.isFinite(Number(read.overs)) ? Number(read.overs).toFixed(1) : 'N/A'
+                          }</td>
+                          <td className="upload-debug-text">
+                            {read.text || (read.lines && read.lines.length > 0 ? read.lines.join(' / ') : '—')}
+                            {read.reason && <em>{read.reason}</em>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            )}
+          </Card>
+        )}
       </div>
 
       {notes.length > 0 && (

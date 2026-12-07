@@ -26,6 +26,8 @@ class Job:
     video: dict[str, Any]
     match: dict[str, Any]
     preferences: dict[str, Any]
+    scoreboard_region: dict[str, Any] | None = None
+    scoreboard_frame: float | None = None
     status: str = "queued"
     progress: int = 0
     stage: str = "Queued for analysis"
@@ -35,6 +37,7 @@ class Job:
     clips: list[dict[str, Any]] = field(default_factory=list)
     combined: dict[str, Any] | None = None
     notes: list[str] = field(default_factory=list)
+    detection: dict[str, Any] | None = None
     cancel_event: threading.Event = field(default_factory=threading.Event)
     created_at: float = field(default_factory=time.time)
     updated_at: float = field(default_factory=time.time)
@@ -63,6 +66,8 @@ class JobStore:
         video: dict[str, Any],
         match: dict[str, Any],
         preferences: dict[str, Any],
+        scoreboard_region: dict[str, Any] | None = None,
+        scoreboard_frame: float | None = None,
     ) -> Job:
         job = Job(
             id=uuid.uuid4().hex,
@@ -72,6 +77,8 @@ class JobStore:
             video=video,
             match=match,
             preferences=preferences,
+            scoreboard_region=scoreboard_region,
+            scoreboard_frame=scoreboard_frame,
         )
         with self._lock:
             self._jobs[job.id] = job
@@ -138,9 +145,12 @@ class JobStore:
             "clips": [dict(clip) for clip in job.clips],
             "combined": dict(job.combined) if job.combined else None,
             "notes": list(job.notes),
+            "detection": dict(job.detection) if job.detection else None,
             "video": dict(job.video) if job.video else None,
             "match": dict(job.match),
             "preferences": dict(job.preferences),
+            "scoreboard_region": dict(job.scoreboard_region) if job.scoreboard_region else None,
+            "scoreboard_frame": job.scoreboard_frame,
             "created_at": job.created_at,
             "updated_at": job.updated_at,
         }
