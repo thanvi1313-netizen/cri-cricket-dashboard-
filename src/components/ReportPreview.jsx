@@ -108,7 +108,7 @@ export default function ReportPreview({ report }) {
           >
             <g strokeLinecap="round" strokeWidth="5">
               <path d="M7 31 L14 8" stroke="#ffffff" />
-              <path d="M17 31 L25 11" stroke="#d9f2d3" />
+              <path d="M17 31 L25 11" stroke="#7DF3FF" />
               <path d="M27 31 L34 17" stroke="#ffffff" />
             </g>
           </svg>

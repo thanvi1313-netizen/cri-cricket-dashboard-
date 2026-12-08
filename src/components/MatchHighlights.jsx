@@ -225,7 +225,7 @@ export default function MatchHighlights() {
           aria-label={playing ? 'Pause highlight' : 'Play highlight'}
           onClick={togglePlay}
         >
-          <Play size={27} fill="#141b18" strokeWidth={1.5} />
+          <Play size={27} fill="#05121F" strokeWidth={1.5} />
         </button>
 
         {activelyLoading && (
